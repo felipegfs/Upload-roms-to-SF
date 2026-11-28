@@ -17,7 +17,14 @@ resolve_afh() {
   rm -f "$jar"
 }
 
-remote_has() {  # $1 = caminho remoto completo, $2 = nome do arquivo
+get_md5() {
+  local fid="${1##*fid=}"; fid="${fid%%&*}"
+  curl -s -A "$UA" "https://androidfilehost.com/?fid=$fid" \
+  | tr '\n' ' ' | grep -oiE 'md5.{0,400}' | grep -oiE '[a-f0-9]{32}' \
+  | head -1 | tr 'A-F' 'a-f'
+}
+
+remote_has() {
   echo "ls -1 \"$1\"" | sftp -q -b - "$HOST" 2>/dev/null | grep -qF "$2"
 }
 
@@ -36,17 +43,33 @@ while IFS='|' read -r url dest; do
     continue
   fi
 
+  if ! curl -fL -A "$UA" -C - -o "$file" "$direct"; then
+    echo "   falha no download"
+    echo "$url | $dest" >> falhas.txt; rm -f "$file"; continue
+  fi
+
+  expected=$(get_md5 "$url")
+  if [ -n "$expected" ]; then
+    actual=$(md5sum "$file" | cut -d' ' -f1)
+    if [ "$expected" != "$actual" ]; then
+      echo "   MD5 diferente (esperado $expected, veio $actual)"
+      echo "$url | $dest" >> falhas.txt; rm -f "$file"; continue
+    fi
+    echo "   MD5 ok"
+  else
+    echo "   aviso: não consegui ler o MD5 da página, enviando sem conferir"
+  fi
+
   { p="$BASE"
     IFS='/' read -ra parts <<< "$dest"
     for d in "${parts[@]}"; do p="$p/$d"; echo "-mkdir \"$p\""; done
     echo "put \"$file\" \"$dir/$file.part\""
     echo "rename \"$dir/$file.part\" \"$dir/$file\""; } > batch.txt
 
-  if curl -fL -A "$UA" -C - -o "$file" "$direct" \
-     && sftp -b batch.txt "$HOST"; then
-    rm -f "$file"
+  if sftp -b batch.txt "$HOST"; then
+    echo "   enviado"
   else
     echo "$url | $dest" >> falhas.txt
-    rm -f "$file"
   fi
+  rm -f "$file"
 done < "$1"
