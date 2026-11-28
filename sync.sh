@@ -1,20 +1,27 @@
 #!/bin/bash
 SF_USER="wolfredicopa"
-BASE="/home/frs/project/bootleggers-bkp/Shishufied"
+ROOT="/home/frs/project/bootleggers-bkp"
 UA="Mozilla/5.0"
 HOST="$SF_USER@frs.sourceforge.net"
 
 resolve_afh() {
   local fid="${1##*fid=}"; fid="${fid%%&*}"
-  local jar; jar=$(mktemp)
-  curl -s -c "$jar" -A "$UA" "https://androidfilehost.com/?fid=$fid" >/dev/null
-  curl -s -b "$jar" -A "$UA" \
-    -H "Referer: https://androidfilehost.com/?fid=$fid" \
-    -H "X-Requested-With: XMLHttpRequest" \
-    -d "submit=submit&action=getdownloadmirrors&fid=$fid" \
-    "https://androidfilehost.com/libs/otf/mirrors.otf.php" \
-  | jq -r '.MIRRORS[0].url // empty'
+  local jar resp url try
+  jar=$(mktemp)
+  for try in 1 2 3; do
+    curl -s -c "$jar" -A "$UA" "https://androidfilehost.com/?fid=$fid" >/dev/null
+    resp=$(curl -s -b "$jar" -A "$UA" \
+      -H "Referer: https://androidfilehost.com/?fid=$fid" \
+      -H "X-Requested-With: XMLHttpRequest" \
+      -d "submit=submit&action=getdownloadmirrors&fid=$fid" \
+      "https://androidfilehost.com/libs/otf/mirrors.otf.php")
+    url=$(echo "$resp" | jq -r '.MIRRORS[0].url // empty' 2>/dev/null)
+    if [ -n "$url" ]; then echo "$url"; rm -f "$jar"; return 0; fi
+    echo "   tentativa $try sem link. Resposta: $(echo "$resp" | head -c 150)" >&2
+    sleep $((try * 10))
+  done
   rm -f "$jar"
+  return 1
 }
 
 get_md5() {
@@ -40,9 +47,23 @@ while IFS='|' read -r url dest; do
     continue
   fi
   file=$(basename "${direct%%\?*}")
-  dir="$BASE/$dest"
 
-  if remote_has "$dir/$file" "$file"; then
+  # Shishufied ou Unshishufied pelo nome do arquivo (Unshishufied primeiro,
+  # porque o nome dele também contém "shishufied")
+  lname=$(echo "$file" | tr 'A-Z' 'a-z')
+  if   [[ "$lname" == *unshishufied* ]]; then kind="Unshishufied"
+  elif [[ "$lname" == *shishufied* ]];   then kind="Shishufied"
+  else
+    echo "   nome sem Shishufied/Unshishufied: $file"
+    echo "$url | $dest" >> falhas.txt
+    continue
+  fi
+  echo "   tipo: $kind"
+
+  base="$ROOT/$kind"
+  dir="$base/$dest"
+
+  if remote_has "$dir/$file"; then
     echo "   já existe, pulando: $file"
     continue
   fi
@@ -64,7 +85,8 @@ while IFS='|' read -r url dest; do
     echo "   aviso: não consegui ler o MD5 da página, enviando sem conferir"
   fi
 
-  { p="$BASE"
+  { echo "-mkdir \"$base\""
+    p="$base"
     IFS='/' read -ra parts <<< "$dest"
     for d in "${parts[@]}"; do p="$p/$d"; echo "-mkdir \"$p\""; done
     echo "put \"$file\" \"$dir/$file.part\""
@@ -76,4 +98,5 @@ while IFS='|' read -r url dest; do
     echo "$url | $dest" >> falhas.txt
   fi
   rm -f "$file"
+  sleep 5
 done < "$1"
