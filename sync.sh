@@ -34,7 +34,11 @@ while IFS='|' read -r url dest; do
   echo ">> $url -> $dest"
 
   direct=$(resolve_afh "$url")
-  [ -z "$direct" ] && { echo "$url | $dest" >> falhas.txt; continue; }
+  if [ -z "$direct" ]; then
+    echo "   sem mirror no AFH (arquivo removido ou quebrado)"
+    echo "$url | $dest" >> falhas.txt
+    continue
+  fi
   file=$(basename "${direct%%\?*}")
   dir="$BASE/$dest"
 
