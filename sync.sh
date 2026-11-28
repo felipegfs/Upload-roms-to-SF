@@ -24,8 +24,8 @@ get_md5() {
   | head -1 | tr 'A-F' 'a-f'
 }
 
-remote_has() {
-  echo "ls -1 \"$1\"" | sftp -q -b - "$HOST" 2>/dev/null | grep -qF "$2"
+remote_has() {  # $1 = caminho remoto completo
+  echo "ls \"$1\"" | sftp -q -b - "$HOST" >/dev/null 2>&1
 }
 
 while IFS='|' read -r url dest; do
