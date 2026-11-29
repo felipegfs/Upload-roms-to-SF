@@ -8,7 +8,7 @@ SSH_OPTS="-o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=
 PAUSA=3600        # pausa (segundos) quando o SourceForge para de responder
 MAX_SEGUIDAS=2    # falhas de conexão seguidas que disparam a pausa
 MAX_PAUSAS=2      # depois de tantas pausas, desiste e para
-MAX_ENVIOS=30     # envios por execução (0 = sem limite)
+MAX_ENVIOS=3000     # envios por execução (0 = sem limite)
 enviados=0
 
 resolve_afh() {
