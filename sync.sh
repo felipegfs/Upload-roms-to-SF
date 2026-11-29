@@ -8,7 +8,7 @@ resolve_afh() {
   local fid="${1##*fid=}"; fid="${fid%%&*}"
   local jar resp url try
   jar=$(mktemp)
-  for try in 1 2 3; do
+  for try in 1; do
     curl -s -c "$jar" -A "$UA" "https://androidfilehost.com/?fid=$fid" >/dev/null
     resp=$(curl -s -b "$jar" -A "$UA" \
       -H "Referer: https://androidfilehost.com/?fid=$fid" \
@@ -18,7 +18,7 @@ resolve_afh() {
     url=$(echo "$resp" | jq -r '.MIRRORS[0].url // empty' 2>/dev/null)
     if [ -n "$url" ]; then echo "$url"; rm -f "$jar"; return 0; fi
     echo "   tentativa $try sem link. Resposta: $(echo "$resp" | head -c 150)" >&2
-    sleep $((try * 10))
+    sleep $((try * 5))
   done
   rm -f "$jar"
   return 1
